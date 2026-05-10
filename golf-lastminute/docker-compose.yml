@@ -1,0 +1,114 @@
+version: '3.9'
+
+# ── Local development stack ───────────────────────────────────────────────
+# Usage:
+#   docker compose up -d           → start everything
+#   docker compose logs -f api     → tail API logs
+#   docker compose exec db psql -U golf golf_lastminute  → psql shell
+
+services:
+
+  # ── PostgreSQL ────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: golf_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     golf
+      POSTGRES_PASSWORD: golfpass
+      POSTGRES_DB:       golf_lastminute
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/prisma/migrations/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U golf -d golf_lastminute"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ── Redis ─────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: golf_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+
+  # ── Backend API ───────────────────────────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      target: runner
+    container_name: golf_api
+    restart: unless-stopped
+    depends_on:
+      db:    { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      NODE_ENV:            development
+      PORT:                3000
+      DATABASE_URL:        postgresql://golf:golfpass@db:5432/golf_lastminute
+      REDIS_URL:           redis://redis:6379
+      JWT_ACCESS_SECRET:   dev-access-secret-change-me-32chars!!
+      JWT_REFRESH_SECRET:  dev-refresh-secret-change-me-32chars!
+      JWT_ACCESS_EXPIRY:   15m
+      JWT_REFRESH_EXPIRY:  30d
+      STRIPE_SECRET_KEY:   ${STRIPE_SECRET_KEY:-sk_test_placeholder}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_placeholder}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
+      SMTP_HOST:           ${SMTP_HOST:-smtp.ethereal.email}
+      SMTP_PORT:           ${SMTP_PORT:-587}
+      SMTP_USER:           ${SMTP_USER:-}
+      SMTP_PASS:           ${SMTP_PASS:-}
+      FRONTEND_URL:        http://localhost:3001
+      CORS_ORIGINS:        http://localhost:3001,http://localhost:19000,exp://localhost:19000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend/src:/app/src       # hot-reload in dev
+      - ./backend/logs:/app/logs
+
+  # ── Rule Engine Worker ────────────────────────────────────────────────
+  worker:
+    build:
+      context: ./backend
+      target: runner
+    container_name: golf_worker
+    restart: unless-stopped
+    depends_on:
+      db:    { condition: service_healthy }
+      redis: { condition: service_healthy }
+    command: ["node", "src/workers/ruleEngine.worker.js"]
+    environment:
+      NODE_ENV:      development
+      DATABASE_URL:  postgresql://golf:golfpass@db:5432/golf_lastminute
+      REDIS_URL:     redis://redis:6379
+    volumes:
+      - ./backend/src:/app/src
+
+  # ── Admin Panel ───────────────────────────────────────────────────────
+  admin:
+    build:
+      context: ./admin-panel
+      args:
+        VITE_API_URL: http://localhost:3000/api/v1
+    container_name: golf_admin
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "3001:80"
+
+volumes:
+  pgdata:
+  redisdata:

@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                     String    @id @default(uuid())
+  email                  String    @unique
+  passwordHash           String    @map("password_hash")
+  firstName              String    @map("first_name")
+  lastName               String    @map("last_name")
+  phone                  String?
+  pushToken              String?   @map("push_token")
+  notificationRadiusKm   Int       @default(20) @map("notification_radius_km")
+  lastKnownLat           Decimal?  @map("last_known_lat") @db.Decimal(9, 6)
+  lastKnownLng           Decimal?  @map("last_known_lng") @db.Decimal(9, 6)
+  gdprConsentAt          DateTime? @map("gdpr_consent_at")
+  locationConsentAt      DateTime? @map("location_consent_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  deletedAt              DateTime? @map("deleted_at")
+  bookings               Booking[]
+  refreshTokens          RefreshToken[]
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("refresh_tokens")
+}
+
+model Club {
+  id                        String    @id @default(uuid())
+  name                      String
+  address                   String
+  city                      String
+  postalCode                String    @map("postal_code")
+  lat                       Decimal   @db.Decimal(9, 6)
+  lng                       Decimal   @db.Decimal(9, 6)
+  holesCount                Int       @map("holes_count")
+  contactEmail              String    @map("contact_email")
+  phone                     String?
+  website                   String?
+  description               String?
+  apiKeyHash                String?   @map("api_key_hash")
+  apiSecret                 String?   @map("api_secret")
+  webhookUrl                String?   @map("webhook_url")
+  autoPublishCancellations  Boolean   @default(true) @map("auto_publish_cancellations")
+  isActive                  Boolean   @default(false) @map("is_active")
+  createdAt                 DateTime  @default(now()) @map("created_at")
+  adminUsers                ClubAdmin[]
+  rules                     ClubRule[]
+  offers                    Offer[]
+  @@map("clubs")
+}
+
+model ClubAdmin {
+  id           String   @id @default(uuid())
+  clubId       String   @map("club_id")
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  firstName    String   @map("first_name")
+  lastName     String   @map("last_name")
+  role         String   @default("ADMIN")
+  createdAt    DateTime @default(now()) @map("created_at")
+  club         Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  refreshTokens ClubRefreshToken[]
+  @@map("club_admins")
+}
+
+model ClubRefreshToken {
+  id         String     @id @default(uuid())
+  adminId    String     @map("admin_id")
+  token      String     @unique
+  expiresAt  DateTime   @map("expires_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  admin      ClubAdmin  @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  @@map("club_refresh_tokens")
+}
+
+model ClubRule {
+  id                  String    @id @default(uuid())
+  clubId              String    @map("club_id")
+  name                String    @default("Standard-Regel")
+  leadTimeMinutes     Int       @map("lead_time_minutes")
+  minPlayersRequired  Int       @map("min_players_required")
+  discountPercent     Int       @map("discount_percent")
+  maxSlotsPerOffer    Int       @default(4) @map("max_slots_per_offer")
+  appliesToDays       Int[]     @map("applies_to_days")
+  isActive            Boolean   @default(true) @map("is_active")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  club                Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  offers              Offer[]
+  @@map("club_rules")
+}
+
+model Offer {
+  id                  String      @id @default(uuid())
+  clubId              String      @map("club_id")
+  teeTime             DateTime    @map("tee_time")
+  originalPriceCents  Int         @map("original_price_cents")
+  offerPriceCents     Int         @map("offer_price_cents")
+  slotsAvailable      Int         @map("slots_available")
+  slotsTotal          Int         @map("slots_total")
+  status              OfferStatus @default(ACTIVE)
+  triggerType         TriggerType @map("trigger_type")
+  ruleId              String?     @map("rule_id")
+  notes               String?
+  validUntil          DateTime    @map("valid_until")
+  createdAt           DateTime    @default(now()) @map("created_at")
+  club                Club        @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  rule                ClubRule?   @relation(fields: [ruleId], references: [id])
+  bookings            Booking[]
+  @@map("offers")
+}
+
+model Booking {
+  id                    String        @id @default(uuid())
+  offerId               String        @map("offer_id")
+  userId                String        @map("user_id")
+  slotsBooked           Int           @default(1) @map("slots_booked")
+  totalPriceCents       Int           @map("total_price_cents")
+  stripePaymentIntentId String?       @map("stripe_payment_intent_id")
+  paymentStatus         PaymentStatus @default(PENDING) @map("payment_status")
+  confirmationCode      String        @unique @map("confirmation_code")
+  cancelledAt           DateTime?     @map("cancelled_at")
+  refundAmountCents     Int?          @map("refund_amount_cents")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  offer                 Offer         @relation(fields: [offerId], references: [id])
+  user                  User          @relation(fields: [userId], references: [id])
+  @@map("bookings")
+}
+
+enum OfferStatus { ACTIVE FULLY_BOOKED EXPIRED CANCELLED }
+enum TriggerType { AUTO_RULE MANUAL CANCELLATION }
+enum PaymentStatus { PENDING PAID REFUNDED FAILED }

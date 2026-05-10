@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Golf Last-Minute",
+    "slug": "golf-lastminute",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "golf-lastminute",
+    "splash": { "image": "./assets/splash.png", "resizeMode": "contain", "backgroundColor": "#14532d" },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "de.yourdomain.golflastminute",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Wir nutzen deinen Standort, um Last-Minute-Angebote in deiner Nähe zu finden.",
+        "NSUserNotificationsUsageDescription": "Erlaube Benachrichtigungen, um sofort über neue Last-Minute-Angebote informiert zu werden."
+      }
+    },
+    "android": {
+      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#14532d" },
+      "package": "de.yourdomain.golflastminute",
+      "versionCode": 1,
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "VIBRATE"]
+    },
+    "plugins": [
+      ["expo-location", { "locationAlwaysAndWhenInUsePermission": "Wir nutzen deinen Standort, um Angebote in deiner Nähe zu finden." }],
+      ["expo-notifications", { "color": "#14532d", "defaultChannel": "golf_offers" }]
+    ],
+    "extra": { "eas": { "projectId": "YOUR_EAS_PROJECT_ID" } },
+    "owner": "your-expo-username"
+  }
+}
